@@ -6,7 +6,7 @@ It uses Google's undocumented `googlehomefoyer-pa.googleapis.com` API and the
 `https://www.googleapis.com/auth/accesspoints` OAuth scope. This may stop working
 without notice if Google changes the private API or authentication flow.
 
-## Current v0.5.6 scope
+## Current v0.6.0 scope
 
 - UI config flow
 - EmbeddedSetup `oauth_token` -> reusable `aas_et` master token
@@ -41,6 +41,19 @@ without notice if Google changes the private API or authentication flow.
   dialog as a fallback when Foyer cannot return disabled guest credentials
 - Set each access point's indicator brightness to Off, Low, or High
 - Show DHCP-reserved static IP addresses on device trackers
+
+## Individual internet controls
+
+Each station has an **Internet paused** switch, disabled by default. In
+**Settings → Devices & services → Entities**, filter for disabled Google Wifi
+Foyer entities and enable the switches you need. A valid MAC links the switch
+to the same device as its tracker. Without one, the switch is standalone.
+
+Turn the switch on to pause internet access or off to remove the individual
+pause. The client can stay connected to Wi-Fi. The switch shows only the
+individual policy. A Family Wi-Fi group can still block access when the switch
+is off. Check the tracker's `internet_paused` attribute for the combined state.
+Changes appear when Google reports them, which can take another poll.
 
 ## Installation
 

@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import (
-    CONNECTION_NETWORK_MAC,
-    DeviceInfo,
-    format_mac,
-)
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -23,6 +18,7 @@ from .coordinator import (
     prioritized_station_is_active,
     station_is_guest,
 )
+from .station import station_device_info, station_mac, station_name
 
 
 async def async_setup_entry(
@@ -77,14 +73,7 @@ class GoogleWifiFoyerStationTracker(
 
     @property
     def _station_name(self) -> str:
-        station = self._station
-        for key in ("friendlyName", "automaticFriendlyName", "dhcpHostname"):
-            value = station.get(key)
-            if isinstance(value, str):
-                value = value.strip()
-                if value and value != "Unnamed device":
-                    return value
-        return _station_mac(station) or "Unnamed device"
+        return station_name(self._station)
 
     @property
     def name(self) -> str:
@@ -126,17 +115,12 @@ class GoogleWifiFoyerStationTracker(
     @property
     def mac_address(self) -> str | None:
         """Return the normalized MAC address reported by sensitive info."""
-        return _station_mac(self._station)
+        return station_mac(self._station)
 
     @property
     def device_info(self) -> DeviceInfo:
         """Link the tracker to its station using the normalized MAC."""
-        if (mac := self.mac_address) is None:
-            return DeviceInfo()
-        return DeviceInfo(
-            connections={(CONNECTION_NETWORK_MAC, mac)},
-            name=self._station_name,
-        )
+        return station_device_info(self._station)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -212,20 +196,6 @@ class GoogleWifiFoyerStationTracker(
 
 def _string_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
-
-
-def _station_mac(station: dict[str, Any]) -> str | None:
-    """Return a normalized MAC address when Google provides one."""
-    for key in ("macAddress", "mac"):
-        value = station.get(key)
-        if not isinstance(value, str):
-            continue
-
-        normalized = format_mac(value.strip())
-        if re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", normalized):
-            return normalized
-
-    return None
 
 
 def _human_connection_type(value: Any) -> str | None:

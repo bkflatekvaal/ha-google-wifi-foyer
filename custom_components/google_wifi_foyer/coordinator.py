@@ -245,8 +245,11 @@ def _safe_family_wifi(
         return {}, {}
     station_sets = settings.get("stationSets")
     family_settings = settings.get("familyHubSettings")
-    if not isinstance(station_sets, list) or not isinstance(family_settings, dict):
+    if not isinstance(family_settings, dict):
         return {}, {}
+    # Networks without family groups can still have individual station policies.
+    if not isinstance(station_sets, list):
+        station_sets = []
 
     family_groups: dict[str, dict[str, Any]] = {}
     for station_set in station_sets:

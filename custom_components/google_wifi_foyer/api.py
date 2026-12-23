@@ -373,6 +373,23 @@ class GoogleWifiFoyerApi:
 
         raise GoogleWifiFoyerAuthError("Unable to authenticate with Foyer")
 
+    async def async_set_station_paused(
+        self, group_id: str, station_id: str, paused: bool
+    ) -> None:
+        """Pause or resume one client using Foyer's single-station payload."""
+        response = await self._async_put_json(
+            f"/v2/groups/{group_id}/stationBlocking?prettyPrint=false",
+            {"blocked": "true" if paused else "false", "stationId": station_id},
+        )
+        operation = response.get("operation")
+        if (
+            not isinstance(operation, dict)
+            or operation.get("operationState") != "CREATED"
+        ):
+            raise GoogleWifiFoyerConnectionError(
+                "Foyer did not confirm the station request"
+            )
+
     async def async_set_family_paused(
         self, group_id: str, family_id: str, paused: bool
     ) -> None:
