@@ -8,7 +8,11 @@ from typing import Any
 from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.device_registry import (
+    CONNECTION_NETWORK_MAC,
+    DeviceInfo,
+    format_mac,
+)
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -53,9 +57,8 @@ class GoogleWifiFoyerStationTracker(
 ):
     """Presence tracker for one Foyer station."""
 
-    # Station trackers do not explicitly create device-registry devices.
-    # Treating their name as device-relative makes Home Assistant combine the
-    # station name with itself (for example, ``epaperap_epaperap``).
+    # The tracker name already includes the full station name. Keep it standalone
+    # to avoid duplicated names and entity IDs such as ``epaperap_epaperap``.
     _attr_has_entity_name = False
 
     def __init__(
@@ -124,6 +127,16 @@ class GoogleWifiFoyerStationTracker(
     def mac_address(self) -> str | None:
         """Return the normalized MAC address reported by sensitive info."""
         return _station_mac(self._station)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Link the tracker to its station using the normalized MAC."""
+        if (mac := self.mac_address) is None:
+            return DeviceInfo()
+        return DeviceInfo(
+            connections={(CONNECTION_NETWORK_MAC, mac)},
+            name=self._station_name,
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
