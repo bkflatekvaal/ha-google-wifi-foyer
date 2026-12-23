@@ -1,0 +1,17 @@
+type: custom:auto-entities
+filter:
+  include:
+    - entity_id: "device_tracker.*"
+      options:
+        type: custom:multiple-entity-row
+        secondary_info:
+          attribute: mac
+sort:
+  method: friendly_name
+  reverse: false
+  numeric: false
+card:
+  type: entities
+  state_color: true
+  show_header_toggle: false
+show_empty: true

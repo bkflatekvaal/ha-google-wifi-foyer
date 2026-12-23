@@ -1,0 +1,17 @@
+type: markdown
+title: Google Wifi devices
+content: |-
+  {% macro cell(value) -%}
+    {{ value | default('—', true) | string | e | replace('|', '&#124;' | safe) | replace('\n', ' ') }}
+  {%- endmacro %}
+  {% set devices = states.device_tracker | selectattr('attributes.google_wifi_name', 'defined') | sort(attribute='name') %}
+  {% if devices %}
+  | Name | Access point | Room | IP | MAC | State | Paused | Last seen |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  {%- for device in (devices | selectattr('state', 'eq', 'home') | list) + (devices | rejectattr('state', 'eq', 'home') | list) %}
+  {%- set a = device.attributes %}
+  | {{ cell(device.name) }} | {{ cell(a.access_point_name) }} | {{ cell(a.access_point_room) }} | {{ cell(a.ip) }} | {{ cell(a.mac) }} | {{ device.state }} | {{ 'Yes' if a.internet_paused is true else 'No' if a.internet_paused is false else '—' }} | {{ cell(a.last_seen) }} |
+  {%- endfor %}
+  {% else %}
+  No Google Wifi trackers found.
+  {% endif %}

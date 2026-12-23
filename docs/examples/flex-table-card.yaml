@@ -1,0 +1,47 @@
+type: custom:auto-entities
+filter:
+  include:
+    - domain: device_tracker
+      attributes:
+        google_wifi_name: /.+/
+card:
+  type: custom:flex-table-card
+  title: Google Wifi devices
+  clickable: true
+  selectable: true
+  enable_search: true
+  sort_by:
+    - state+
+    - name+
+  columns:
+    - name: Name
+      data: name
+      modify: >-
+        String(x || '—').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    - name: Access point
+      data: access_point_name
+      modify: >-
+        String(x || '—').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    - name: Room
+      data: access_point_room
+      modify: >-
+        String(x || '—').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    - name: IP
+      data: ip
+      modify: >-
+        String(x || '—').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    - name: MAC
+      data: mac
+      modify: >-
+        String(x || '—').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    - name: State
+      data: state
+    - name: Paused
+      data: internet_paused
+      modify: >-
+        x === true || x === 'true' ? 'Yes' : x === false || x === 'false' ? 'No' : '—'
+    - name: Last seen
+      data: last_seen
+      sort_unmodified: true
+      modify: >-
+        x && !isNaN(Date.parse(x)) ? new Date(x).toLocaleString() : '—'
