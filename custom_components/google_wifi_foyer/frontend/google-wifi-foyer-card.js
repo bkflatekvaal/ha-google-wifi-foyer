@@ -1,4 +1,4 @@
-// Google Wifi Foyer 0.7.1 • card v4.2 • Lovelace • No external dependencies
+// Google Wifi Foyer 0.7.2 • card v4.2.1 • Lovelace • No external dependencies
 // Entity ID sources: custom_components/google_wifi_foyer/{device_tracker,switch,sensor}.py
 const platform = 'google_wifi_foyer';
 const text = x => typeof x === 'string' ? x.trim() : '';
@@ -206,7 +206,7 @@ function row(r,pending) {
     <td class="client"><div class="flex"><span class="device">${icon(glyph(r))}</span><div><strong>${esc(r.name)}</strong><small>${esc(r.ip||'—')}${r.guest?' · Guest':''}</small></div></div></td>
     <td class="connect"><span class="dot ${r.online===true?'green':''}"></span>${connection(r)}<small>${r.online===true?esc(r.mac||'—'):esc(r.last)}</small></td>
     <td data-label="Access point">${esc(r.ap||'—')}<small>${esc(loc)}</small></td>
-    <td data-label="Overall pause"><span class="badge ${r.total===null?'':r.total||r.conflict?'warn':'ok'}">${icon(r.conflict||r.total===null?'info':r.total?'paused':'check',15)}${status}</span></td>
+    <td data-label="Overall pause"><span class="badge ${r.total===null?'':r.total||r.conflict?'warn':'ok'}">${icon(r.conflict||r.total===null?'info':r.total?'pause':'check',15)}${status}</span></td>
     <td data-label="Individual">${r.individual===null?'<span class="sub">—</span>':policy(r.individual)}</td>
     <td data-label="Family Wi-Fi">${r.family===false&&!fam&&r.hasGroups?'<span class="sub">No group</span>':policy(r.family)}<small>${esc(fam)}</small></td>
     <td class="end"><button class="detail ${r.action?'primary':''}" data-id="${esc(r.id)}" aria-label="${esc(r.name)} – details and controls" ${pending?'disabled':''}>${pending?'Pending…':r.action?'Manage':'Details'} ${icon('right',15)}</button></td>
@@ -631,7 +631,7 @@ class FoyerCard extends HTMLElement {
     ${line('Overall pause',yes(r.total))}${line('Individual',yes(r.individual))}
     ${line('Family Wi-Fi',yes(r.family))}${line('Groups',r.groups.join(', ')||'—')}
     ${r.expires!=='—'?line('Reported expiry',r.expires):''}
-    ${line('Tracker',r.id)}${line('Client switch',r.sw)}${line('Card version','4.2')}</dl>
+    ${line('Tracker',r.id)}${line('Client switch',r.sw)}${line('Card version','4.2.1')}</dl>
     ${r.reason?`<p class="note">${esc(r.reason)}</p>`:pause?
       `<p class="note caution">You are about to pause internet access for <strong>${esc(r.name)}</strong>. This card sets no time limit. Make sure you can still reach Home Assistant.</p>
       <label for="code">Enter the last four MAC characters without colons</label>
@@ -656,7 +656,7 @@ class FoyerCard extends HTMLElement {
     this.active=r;
     const members=r.members.map(v=>`<li><div>${esc(v.name)}<small>${esc(v.id)}</small></div><span class="sub">${connection(v)}</span></li>`).join('');
     dlg.innerHTML=`<div class="flex"><h2 id="device-title">Family Wi-Fi · ${esc(r.name)}</h2><button id="close" aria-label="Close">${icon('close')}</button></div>
-      <dl>${r.network?line('Network',r.network):''}${line('Group pause',yes(r.paused))}${line('Group switch',r.sw)}${line('Card version','4.2')}</dl>
+      <dl>${r.network?line('Network',r.network):''}${line('Group pause',yes(r.paused))}${line('Group switch',r.sw)}${line('Card version','4.2.1')}</dl>
       <strong>Members · ${r.online} of ${r.count} connected</strong>
       <ul class="members">${members}</ul>
       ${r.reason?`<p class="note">${esc(r.reason)}</p>`:pause?

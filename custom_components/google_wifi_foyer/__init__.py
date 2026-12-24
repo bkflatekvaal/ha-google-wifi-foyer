@@ -29,7 +29,7 @@ from .coordinator import GoogleWifiFoyerCoordinator, access_point_display_name
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _CARD_FILE = Path(__file__).parent / "frontend" / "google-wifi-foyer-card.js"
 _CARD_PATH = f"/{DOMAIN}/frontend/{_CARD_FILE.name}"
-_CARD_URL = f"{_CARD_PATH}?v=4.2"
+_CARD_URL = f"{_CARD_PATH}?v=4.2.1"
 _CARD_ENTRIES = f"{DOMAIN}_card_entries"
 
 
