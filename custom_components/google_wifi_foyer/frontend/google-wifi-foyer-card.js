@@ -1,17 +1,17 @@
-// Google Wifi Foyer 0.7.0 • kort v4.1 • Lovelace • Ingen eksterne avhengigheter
-// Kilde for entitets-ID-er: custom_components/google_wifi_foyer/{device_tracker,switch,sensor}.py
+// Google Wifi Foyer 0.7.1 • card v4.2 • Lovelace • No external dependencies
+// Entity ID sources: custom_components/google_wifi_foyer/{device_tracker,switch,sensor}.py
 const platform = 'google_wifi_foyer';
 const text = x => typeof x === 'string' ? x.trim() : '';
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 }[c]));
 const localized = value => value && Number.isFinite(Date.parse(value))
-  ? new Date(value).toLocaleString('nb-NO', {day:'2-digit', month:'2-digit', year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
-const collator = new Intl.Collator('nb', {numeric:true, sensitivity:'base'});
+  ? new Date(value).toLocaleString('en-GB', {day:'2-digit', month:'2-digit', year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+const collator = new Intl.Collator('en', {numeric:true, sensitivity:'base'});
 const only = xs => xs.length === 1 ? xs[0] : undefined;
 const bool = x => typeof x === 'boolean' ? x : null;
 const stateBool = s => s === 'on' ? true : s === 'off' ? false : null;
-const yes = b => b === true ? 'Ja' : b === false ? 'Nei' : 'Ukjent';
+const yes = b => b === true ? 'Yes' : b === false ? 'No' : 'Unknown';
 const validMac = mac => /^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(mac) &&
   !/^00:00:00:00:00:00$/.test(mac) && !(parseInt(mac.slice(0,2),16) & 1);
 const idsFor = h => Object.keys(h.entities || {}).filter(id =>
@@ -31,8 +31,8 @@ async function registry(h, ids) {
   return result;
 }
 
-// ScannerEntity.unique_id i HA Core returnerer MAC, også når integrasjonen setter
-// _attr_unique_id. Eldre/andre sporere kan ha Foyers <group>_<station> i stedet.
+// ScannerEntity uses the MAC as its unique ID even when _attr_unique_id is set.
+// Older trackers may instead use the Foyer <group>_<station> identifier.
 const macKey = x => {
   const v=text(x).toUpperCase();
   return /^(?:[A-F0-9]{2}[:-]){5}[A-F0-9]{2}$|^[A-F0-9]{12}$/.test(v)
@@ -64,8 +64,8 @@ function networkEvidence(list,st) {
   return networks;
 }
 
-// Samme integrasjon, fysisk enhet og config entry er alltid påkrevd.
-// Kryssjekk stasjons-ID mot aksesspunktets klientliste når den finnes.
+// Require the same integration, device and config entry.
+// Cross-check the station ID against the access point client list when available.
 function stationMatch(t,sw,mac,net) {
   if(!t || !sw || !net || !t.device_id || t.device_id!==sw.device_id ||
      t.platform!==platform || sw.platform!==platform || t.config_entry_id!==sw.config_entry_id ||
@@ -109,15 +109,15 @@ function models(h, reg, cfg) {
       !('schedules' in sa) && !sa.restored && !!text(a.google_wifi_name) && validMac(mac);
     const individual=confirmed ? stateBool(ss.state) : null;
 
-    // Kryssjekk Family Wi-Fi med gruppesensorens medlemsliste og gruppens egen bryter.
-    // Gruppemedlemskap alene sier ingenting om pause.
+    // Check the group sensor and its pause switch together.
+    // Membership alone does not imply a pause.
     const policies=[];
     for (const m of families) {
       if (!t || m.config_entry_id!==t.config_entry_id) continue;
       const ms=st[m.entity_id], ma=ms.attributes;
       if (!ma.family_group_id || ['unknown','unavailable'].includes(ms.state) || ma.restored) continue;
-      // members[].entity_id kan mangle når sporeren er registrert med MAC.
-      // Bruk da bare entydige, opprinnelige gruppenavn fra samme nettverk for visning.
+      // MAC-based trackers may lack members[].entity_id.
+      // Only use unique original group names on this network for display.
       const byMember=ma.members.some(v=>v?.entity_id===id);
       const byGroup=ma.members.some(v=>v && !v.entity_id) && groups.some(g=>
         g+' connected clients'===m.original_name &&
@@ -131,7 +131,7 @@ function models(h, reg, cfg) {
     let family = null;
     if (live && policies.includes(true)) family=true;
     else if (live && groups.length && policies.length===groups.length && policies.every(p=>p===false)) family=false;
-    // Samlet pause er et logisk ELLER av de to kildene.
+    // Either an individual or a group pause blocks internet access.
     if (total===false && family===null) family=false;
     if (total===true && individual===false && family===null) family=true;
     if (live && Array.isArray(a.family_groups) && !a.family_groups.length && !policies.length &&
@@ -139,19 +139,19 @@ function models(h, reg, cfg) {
     const conflict=(total===false && (individual===true || family===true)) ||
       (total===true && individual===false && family===false);
     let reason='';
-    if (!cfg.controls) reason='Dette panelet er skrivebeskyttet.';
-    else if (cfg.protected_trackers.includes(id)) reason='Klienten er beskyttet i oppsettet.';
-    else if (!h.connected) reason='Ingen forbindelse til Home Assistant.';
-    else if (!live || a.restored || total===null) reason='Klientstatus er ukjent. Vent på nye data.';
-    else if (!t || !t.device_id || !validMac(mac)) reason='Kan ikke bekrefte både MAC-adresse og enhet i registeret.';
-    else if (!candidates.length && sameDevice.length) reason='Fant en bryter på samme enhet, men kunne ikke bekrefte klient-ID eller nettverk. Styring er sperret.';
-    else if (!candidates.length) reason='Fant ingen aktiv Foyer-bryter på samme enhet og nettverk. Sjekk «Internet paused» og last inn siden på nytt.';
-    else if (!confirmed || individual===null) reason='Bryteren er utilgjengelig eller koblingen er tvetydig.';
-    else if (conflict) reason='Statusene stemmer ikke overens. Vent på neste oppdatering.';
-    else if (individual===false && total) reason='Family Wi-Fi pauser denne klienten. Kontroller gruppen under Family Wi-Fi eller i Google Home.';
-    else if (individual===false && !online) reason='En frakoblet klient kan ikke settes på pause her.';
+    if (!cfg.controls) reason='This card is read-only.';
+    else if (cfg.protected_trackers.includes(id)) reason='This client is protected in the card settings.';
+    else if (!h.connected) reason='Disconnected from Home Assistant.';
+    else if (!live || a.restored || total===null) reason='Client status is unknown. Wait for fresh data.';
+    else if (!t || !t.device_id || !validMac(mac)) reason='Could not verify the MAC address and device in the registry.';
+    else if (!candidates.length && sameDevice.length) reason='The switch belongs to this device, but its client ID or network could not be verified. Controls are disabled.';
+    else if (!candidates.length) reason='No active Foyer switch found for this device and network. Enable “Internet paused” and reload the page.';
+    else if (!confirmed || individual===null) reason='The switch is unavailable or the match is ambiguous.';
+    else if (conflict) reason='Pause states disagree. Wait for the next update.';
+    else if (individual===false && total) reason='Family Wi-Fi has paused this client. Check the group here or in Google Home.';
+    else if (individual===false && !online) reason='This card cannot pause an offline client.';
     const action=reason ? '' : individual ? 'turn_off' : 'turn_on';
-    const band=a.connection_type==='Wired' ? 'Kabel' : text(a.wireless_band) || (a.connection_type==='Wireless' ? 'Wi-Fi' : '');
+    const band=a.connection_type==='Wired' ? 'Wired' : text(a.wireless_band) || (a.connection_type==='Wireless' ? 'Wi-Fi' : '');
     const last=localized(a.last_seen);
     const r={name,id,mac,ip,ap,room,online,total,groups,hasGroups,individual,family,conflict,reason,action,band,last,
       lastTime:Date.parse(a.last_seen)||0,sw:sw?.entity_id,google:text(a.google_wifi_name),expires:total && Date.parse(a.pause_expires_at)>0 ? localized(a.pause_expires_at) : '—',
@@ -159,7 +159,7 @@ function models(h, reg, cfg) {
     r.fingerprint=JSON.stringify([id,t?.id,t?.config_entry_id,t?.unique_id,t?.device_id,mac,name,ip,r.google,
       sw?.entity_id,sw?.id,sw?.unique_id,online,total,individual,family,action,groups,s.last_changed,ss?.last_changed]);
     r.search=[name,id,r.google,ip,mac,mac.replaceAll(':',''),ap,room,band,last,...groups,r.sw,r.type,a.manufacturer,
-      r.guest?'gjest':'',total?'pause':'',individual?'individuell':'',family?'family wi-fi':''].join(' ').toLowerCase();
+      r.guest?'guest':'',total?'paused':'',individual?'individual':'',family?'family wi-fi':''].join(' ').toLowerCase();
     return r;
   });
 }
@@ -186,33 +186,33 @@ function glyph(r) {
     /tv|chromecast|television/.test(n)?'tv':/laptop|book|pc|thinkpad|computer/.test(n)?'laptop':
     /sonos|speaker|audio|høyttaler/.test(n)?'speaker':/playstation|xbox|console|nintendo/.test(n)?'game':'box';
 }
-const connection=r=>r.online===true?'Tilkoblet':r.online===false?'Frakoblet':'Ukjent';
+const connection=r=>r.online===true?'Connected':r.online===false?'Offline':'Unknown';
 const filters=[
-  ['all','Alle klienter',r=>true], ['wifi','Tilkoblet',r=>r.online===true],
-  ['off','Frakoblet',r=>r.online===false], ['pause','På pause',r=>r.total===true]
+  ['all','All clients',r=>true], ['wifi','Connected',r=>r.online===true],
+  ['off','Offline',r=>r.online===false], ['pause','Paused',r=>r.total===true]
 ];
-const sorts={connection:'Tilkobling',name:'Klient',ap:'Aksesspunkt',ip:'IP-adresse',last:'Sist sett',paused:'Samlet pause',individual:'Individuell',family:'Family Wi-Fi'};
+const sorts={connection:'Connection',name:'Client',ap:'Access point',ip:'IP address',last:'Last seen',paused:'Overall pause',individual:'Individual',family:'Family Wi-Fi'};
 const by=(key,r)=>({connection:r.online===true?0:r.online===false?1:2,name:r.name,ap:r.ap||'￿',ip:r.ip||'￿',
   last:-r.lastTime,paused:+!r.total,individual:+!r.individual,family:+!r.family})[key];
-const sortOptions=Object.entries(sorts).map(([k,v])=>`<option value="${k}">Sorter etter ${v.toLowerCase()}</option>`).join('');
+const sortOptions=Object.entries(sorts).map(([k,v])=>`<option value="${k}">Sort by ${v}</option>`).join('');
 const line=(k,v)=>`<dt>${esc(k)}</dt><dd>${esc(v||'—')}</dd>`;
-const policy=b=>b===true?'<b class="amber">På pause</b>':b===false?'Ingen pause':'Ukjent';
+const policy=b=>b===true?'<b class="amber">Paused</b>':b===false?'Not paused':'Unknown';
 function row(r,pending) {
-  const summary=r.total===null?'Ukjent':r.total?'På pause':'Ingen pause';
+  const summary=r.total===null?'Unknown':r.total?'Paused':'Not paused';
   const fam=r.groups.join(', ');
-  const status=r.conflict?'Sjekk status':summary;
+  const status=r.conflict?'Check status':summary;
   const loc=[r.room!==r.ap?r.room:'',r.band].filter(Boolean).join(' · ');
   return `<tr>
-    <td class="client"><div class="flex"><span class="device">${icon(glyph(r))}</span><div><strong>${esc(r.name)}</strong><small>${esc(r.ip||'—')}${r.guest?' · Gjest':''}</small></div></div></td>
+    <td class="client"><div class="flex"><span class="device">${icon(glyph(r))}</span><div><strong>${esc(r.name)}</strong><small>${esc(r.ip||'—')}${r.guest?' · Guest':''}</small></div></div></td>
     <td class="connect"><span class="dot ${r.online===true?'green':''}"></span>${connection(r)}<small>${r.online===true?esc(r.mac||'—'):esc(r.last)}</small></td>
-    <td data-label="Aksesspunkt">${esc(r.ap||'—')}<small>${esc(loc)}</small></td>
-    <td data-label="Samlet pause"><span class="badge ${r.total===null?'':r.total||r.conflict?'warn':'ok'}">${icon(r.conflict||r.total===null?'info':r.total?'pause':'check',15)}${status}</span></td>
-    <td data-label="Individuell">${r.individual===null?'<span class="sub">—</span>':policy(r.individual)}</td>
-    <td data-label="Family Wi-Fi">${r.family===false&&!fam&&r.hasGroups?'<span class="sub">Ingen gruppe</span>':policy(r.family)}<small>${esc(fam)}</small></td>
-    <td class="end"><button class="detail ${r.action?'primary':''}" data-id="${esc(r.id)}" aria-label="${esc(r.name)} – detaljer og styring" ${pending?'disabled':''}>${pending?'Venter…':r.action?'Styr':'Detaljer'} ${icon('right',15)}</button></td>
+    <td data-label="Access point">${esc(r.ap||'—')}<small>${esc(loc)}</small></td>
+    <td data-label="Overall pause"><span class="badge ${r.total===null?'':r.total||r.conflict?'warn':'ok'}">${icon(r.conflict||r.total===null?'info':r.total?'paused':'check',15)}${status}</span></td>
+    <td data-label="Individual">${r.individual===null?'<span class="sub">—</span>':policy(r.individual)}</td>
+    <td data-label="Family Wi-Fi">${r.family===false&&!fam&&r.hasGroups?'<span class="sub">No group</span>':policy(r.family)}<small>${esc(fam)}</small></td>
+    <td class="end"><button class="detail ${r.action?'primary':''}" data-id="${esc(r.id)}" aria-label="${esc(r.name)} – details and controls" ${pending?'disabled':''}>${pending?'Pending…':r.action?'Manage':'Details'} ${icon('right',15)}</button></td>
   </tr>`;
 }
-// Én handling per gruppe. Koble alltid med Foyers interne gruppe-ID, aldri med visningsnavn.
+// Match each group by its internal ID, never by its display name.
 function familyModels(h,reg,cfg) {
   const st=h.states,list=Object.values(reg),nets=networkEvidence(list,st);
   const sensors=list.filter(e=>e.platform===platform && e.entity_id.startsWith('sensor.') &&
@@ -238,28 +238,28 @@ function familyModels(h,reg,cfg) {
     const switchName=strip(w?.original_name,' internet paused');
     const name=sensorName||switchName||strip(a.friendly_name,' connected clients')||text(a.friendly_name)||id;
     const members=(Array.isArray(a.members)?a.members:[]).map(v=>({
-      id:text(v?.entity_id),name:text(v?.name)||text(v?.entity_id)||'Ukjent klient',online:bool(v?.connected)
+      id:text(v?.entity_id),name:text(v?.name)||text(v?.entity_id)||'Unknown client',online:bool(v?.connected)
     })).sort((x,y)=>collator.compare(x.name,y.name)||collator.compare(x.id,y.id));
     const count=members.length, online=members.filter(x=>x.online).length;
     let reason='';
-    if(!cfg.controls || !cfg.family_controls)reason='Gruppestyring er slått av i kortet.';
-    else if(!h.connected)reason='Ingen forbindelse til Home Assistant.';
-    else if(!verified)reason='Kan ikke bekrefte én gruppebryter og tilhørende sensor på samme nettverk.';
-    else if(paused===null || !ms || a.restored || ['unknown','unavailable'].includes(ms.state))reason='Gruppestatus er utilgjengelig.';
-    else if(sensorName && switchName && sensorName!==switchName)reason='Gruppenavnene stemmer ikke overens. Last inn siden på nytt.';
+    if(!cfg.controls || !cfg.family_controls)reason='Group controls are disabled on this card.';
+    else if(!h.connected)reason='Disconnected from Home Assistant.';
+    else if(!verified)reason='Could not verify a unique group switch and sensor on the same network.';
+    else if(paused===null || !ms || a.restored || ['unknown','unavailable'].includes(ms.state))reason='Group status is unavailable.';
+    else if(sensorName && switchName && sensorName!==switchName)reason='Group names do not match. Reload the page.';
     else if(!Array.isArray(a.members) || a.member_count!==count || members.some(v=>v.online===null) ||
-        Number(ms.state)!==online)reason='Medlemslisten er ufullstendig. Vent på oppdatering.';
-    else if(!paused && count===0)reason='Gruppen har ingen medlemmer.';
+        Number(ms.state)!==online)reason='The member list is incomplete. Wait for the next update.';
+    else if(!paused && count===0)reason='This group has no members.';
     if(!reason) for(const tid of cfg.protected_trackers){
       const t=reg[tid], ts=st[tid];
       if(t&&t.config_entry_id!==entry)continue;
       if(members.some(v=>v.id===tid) || ts?.attributes.family_groups?.includes(name)){
-        reason='Gruppen inneholder en beskyttet klient. Styring er sperret.';break;
+        reason='This group contains a protected client. Controls are disabled.';break;
       }
       if(!paused && members.some(v=>!v.id) && (!t || !ts || ts.attributes.restored ||
          !['home','not_home'].includes(ts.state) || !Array.isArray(ts.attributes.family_groups) ||
          !sensorName || !switchName)){
-        reason='Kan ikke utelukke at en beskyttet klient er medlem. Gruppepause er sperret.';break;
+        reason='A protected client may belong to this group. Group pausing is disabled.';break;
       }
     }
     const action=reason?'':paused?'turn_off':'turn_on';
@@ -277,11 +277,11 @@ function familyPanel(groups,pending){
   const tiles=groups.map(g=>{
     const waiting=pending.has(g.id);
     const subtitle=g.network || (groups.some(x=>x.id!==g.id && x.name===g.name)?g.sw||g.id:'');
-    const label=waiting?'Venter…':!g.action?'Detaljer':g.paused?'Fjern pause':'Sett på pause';
+    const label=waiting?'Pending…':!g.action?'Details':g.paused?'Resume':'Pause';
     return `<div class="family-tile">
       <div class="group-name"><strong>${esc(g.name)}</strong><small>${esc(subtitle)}</small></div>
-      <span class="badge ${g.paused===null?'':g.paused?'warn':'ok'}">${icon(g.paused===null?'info':g.paused?'pause':'check',15)}${g.paused===null?'Ukjent':g.paused?'På pause':'Ingen pause'}</span>
-      <span class="member-count">${g.online} av ${g.count} tilkoblet</span>
+      <span class="badge ${g.paused===null?'':g.paused?'warn':'ok'}">${icon(g.paused===null?'info':g.paused?'pause':'check',15)}${g.paused===null?'Unknown':g.paused?'Paused':'Not paused'}</span>
+      <span class="member-count">${g.online} of ${g.count} connected</span>
       <button class="detail ${g.action?'primary':''}" data-family="${esc(g.id)}" aria-label="${esc(g.name)} – ${label}" ${waiting?'disabled':''}>${label} ${icon('right',15)}</button>
     </div>`;
   }).join('');
@@ -329,23 +329,23 @@ class FoyerEditor extends HTMLElement {
     .empty{padding:12px;color:var(--mute)}.empty button{cursor:pointer;border:none;background:none;color:var(--accent);padding:4px}
     @container(max-width:355px){.fields{grid-template-columns:1fr}.search{align-items:stretch;flex-direction:column}.search input[type=search]{flex:auto}}
     </style>
-    <section><h3>Visning</h3>
+    <section><h3>Display</h3>
       <div class="fields">
-        <label class="wide">Korttittel<input id="title" type="text" placeholder="Google Wifi" autocomplete="off"></label>
-        <label class="wide">Nettverk<select id="network"><option value="">Alle nettverk</option></select></label>
-        <label>Sorter etter<select id="sorting">${Object.entries(sorts).map(([key,v])=>`<option value="${key}">${esc(v)}</option>`).join('')}</select></label>
-        <label>Klienter per side<input id="size" type="number" min="1" max="200" step="1" required inputmode="numeric" aria-describedby="limit"></label>
-      </div><small id="limit" hidden>Velg et heltall fra 1 til 200.</small>
+        <label class="wide">Card title<input id="title" type="text" placeholder="Google Wifi" autocomplete="off"></label>
+        <label class="wide">Network<select id="network"><option value="">All networks</option></select></label>
+        <label>Sort by<select id="sorting">${Object.entries(sorts).map(([key,v])=>`<option value="${key}">${esc(v)}</option>`).join('')}</select></label>
+        <label>Clients per page<input id="size" type="number" min="1" max="200" step="1" required inputmode="numeric" aria-describedby="limit"></label>
+      </div><small id="limit" hidden>Enter a whole number from 1 to 200.</small>
     </section>
-    <section><h3>Internettpauser</h3>
-      <label class="setting"><span>Tillat styring<small>Slå av for å gjøre hele kortet skrivebeskyttet.</small></span><input id="controls" type="checkbox" role="switch"></label>
-      <label class="setting"><span>Styr Family Wi-Fi-grupper<small>En gruppepause gjelder alle medlemmene.</small></span><input id="family" type="checkbox" role="switch"></label>
+    <section><h3>Internet access</h3>
+      <label class="setting"><span>Enable controls<small>Turn off to make the entire card read-only.</small></span><input id="controls" type="checkbox" role="switch"></label>
+      <label class="setting"><span>Control Family Wi-Fi groups<small>Pausing a group affects every member.</small></span><input id="family" type="checkbox" role="switch"></label>
       <div class="info">${icon('lock',17)}<span id="access"></span></div>
     </section>
-    <section><div class="heading"><h3>Beskyttede klienter</h3><span class="count" aria-live="polite"></span></div>
-      <p class="note">Huk av for å sperre styring av klienten og grupper den tilhører i dette kortet.</p>
-      <div class="search"><input id="find" type="search" autocomplete="off" placeholder="Søk på navn, IP eller MAC" aria-label="Søk i klienter"><label><input type="checkbox" id="selected">Kun valgte</label></div>
-      <div class="clients" role="group" aria-label="Beskyttede klienter"></div>
+    <section><div class="heading"><h3>Protected clients</h3><span class="count" aria-live="polite"></span></div>
+      <p class="note">Select clients to block changes to them and their groups from this card.</p>
+      <div class="search"><input id="find" type="search" autocomplete="off" placeholder="Search by name, IP or MAC" aria-label="Search clients"><label><input type="checkbox" id="selected">Selected only</label></div>
+      <div class="clients" role="group" aria-label="Protected clients"></div>
       <div class="note" id="status" role="status"></div>
     </section>`;
     this.$('#title').oninput=e=>this._change('title',e.target.value);
@@ -373,7 +373,7 @@ class FoyerEditor extends HTMLElement {
   }
   setConfig(cfg){
     if(!cfg||typeof cfg!=='object'||(cfg.protected_trackers!==undefined&&
-       (!Array.isArray(cfg.protected_trackers)||cfg.protected_trackers.some(id=>typeof id!=='string'||!/^device_tracker\.[a-z0-9_]+$/.test(id)))))throw Error('Kontroller protected_trackers i YAML.');
+       (!Array.isArray(cfg.protected_trackers)||cfg.protected_trackers.some(id=>typeof id!=='string'||!/^device_tracker\.[a-z0-9_]+$/.test(id)))))throw Error('Check protected_trackers in your YAML.');
     this._config={...cfg};
     this._data={...initialConfig(),...cfg};
     const c=this._data;
@@ -384,8 +384,8 @@ class FoyerEditor extends HTMLElement {
     this.$('#controls').checked=c.controls===true;
     this.$('#family').disabled=!c.controls;
     this.$('#family').checked=c.controls===true&&c.family_controls===true;
-    this.$('#access').textContent=!c.controls?'Kortet viser bare status.':c.family_controls?
-      'Pause krever bekreftelse med MAC-adresse eller gruppenavn.':'Kun enkeltklienter kan styres. Pause krever de fire siste tegnene i MAC-adressen.';
+    this.$('#access').textContent=!c.controls?'This card is read-only.':c.family_controls?
+      'Confirm pauses with the MAC suffix or group name.':'Only individual clients can be controlled. Enter the last four MAC characters to pause.';
     this._showNetworks();this._showClients();
   }
   _change(key,value){
@@ -436,7 +436,7 @@ class FoyerEditor extends HTMLElement {
     }
     const labels=[...networks.values()];
     for(const [k,name] of networks){
-      if(!name)networks.set(k,'Nettverk · '+k);
+      if(!name)networks.set(k,'Network · '+k);
       else if(labels.filter(v=>v===name).length>1)networks.set(k,name+' · '+k.slice(-8));
     }
     this._networks=networks;this._clients=clients.sort((a,b)=>collator.compare(a.name,b.name)||collator.compare(a.id,b.id));
@@ -445,8 +445,8 @@ class FoyerEditor extends HTMLElement {
   _showNetworks(){
     if(!this._data)return;
     const sel=this.$('#network'),v=this._data.config_entry_id,nets=new Map(this._networks);
-    if(v&&!nets.has(v))nets.set(v,'Lagret nettverk · '+v);
-    const html='<option value="">Alle nettverk</option>'+[...nets].sort((a,b)=>collator.compare(a[1],b[1])).map(([id,label])=>
+    if(v&&!nets.has(v))nets.set(v,'Saved network · '+v);
+    const html='<option value="">All networks</option>'+[...nets].sort((a,b)=>collator.compare(a[1],b[1])).map(([id,label])=>
       `<option value="${esc(id)}">${esc(label)}</option>`).join('');
     if(this._netHtml!==html){sel.innerHTML=html;this._netHtml=html}
     sel.value=v;
@@ -462,17 +462,17 @@ class FoyerEditor extends HTMLElement {
     const box=this.$('.clients'),focus=this.shadowRoot.activeElement?.dataset?.tracker;
     const html=visible.map(x=>{
       const network=this._networks.size>1?this._networks.get(x.k):'';
-      const details=x.missing?'Lagret beskyttelse · klienten er ikke tilgjengelig':[network,x.ip,x.mac].filter(Boolean).join(' · ');
+      const details=x.missing?'Protection saved · client unavailable':[network,x.ip,x.mac].filter(Boolean).join(' · ');
       return `<label class="client"><input type="checkbox" data-tracker="${esc(x.id)}" ${chosen.has(x.id)?'checked':''}><span><strong>${esc(x.name)}</strong><small>${esc(details)}</small>${x.missing?'':'<small>'+esc(x.id)+'</small>'}</span></label>`;
-    }).join('')||`<div class="empty">${this._loading?'Henter klienter …':this._failed?'Kunne ikke hente registeret. <button type="button" id="retry">Prøv igjen</button>':selected&&!chosen.size?'Ingen klienter er valgt.':'Ingen klienter funnet.'}</div>`;
+    }).join('')||`<div class="empty">${this._loading?'Loading clients …':this._failed?'Could not load the entity registry. <button type="button" id="retry">Retry</button>':selected&&!chosen.size?'No clients selected.':'No clients found.'}</div>`;
     if(this._clientHtml!==html){
       const top=box.scrollTop;
       box.innerHTML=html;this._clientHtml=html;
       if(focus)[...box.querySelectorAll('input')].find(x=>x.dataset.tracker===focus)?.focus({preventScroll:true});
       box.scrollTop=top;
     }
-    this.$('.count').textContent=chosen.size+' valgt';
-    this.$('#status').textContent=this._failed?'Lagrede valg er beholdt.':selected?'Viser valgte klienter på tvers av nettverk.':'';
+    this.$('.count').textContent=chosen.size+' selected';
+    this.$('#status').textContent=this._failed?'Saved selections retained.':selected?'Showing selected clients across all networks.':'';
   }
 }
 
@@ -494,26 +494,26 @@ class FoyerCard extends HTMLElement {
     const c={...initialConfig(),...cfg};
     if (!Array.isArray(c.protected_trackers) || c.protected_trackers.some(id=>typeof id!=='string'||!/^device_tracker\.[a-z0-9_]+$/.test(id)) ||
         typeof c.controls!=='boolean' || typeof c.family_controls!=='boolean' || typeof c.config_entry_id!=='string' || !(Object.hasOwn(sorts,c.sort_by)) ||
-        !Number.isInteger(c.page_size) || c.page_size<1 || c.page_size>200) throw Error('Kontroller innstillingene i Google Wifi-kortet.');
+        !Number.isInteger(c.page_size) || c.page_size<1 || c.page_size>200) throw Error('Check your Google Wifi card settings.');
     this.cfg=c; this.sort=c.sort_by; this.page=0; this.reverse=false; this.filter=0;
     this.close(); this.seq++; this.signature=null; this.message='';
     this.shadowRoot.innerHTML=`<style>${style}</style><main>
       <header class="flex"><span class="logo">${icon('wifi',28)}</span><h1>${esc(c.title||'Google Wifi')}</h1>
-      <span class="hint">${icon('lock',15)} ${c.controls?'Bekreftelse kreves ved pause':'Skrivebeskyttet'}</span></header>
+      <span class="hint">${icon('lock',15)} ${c.controls?'Pauses require confirmation':'Read-only'}</span></header>
       <div class="stats"></div>
       <div id="families"></div>
       <section>
       <div class="tools">
-        <label>${icon('search')}<input id="query" type="search" autocomplete="off" aria-label="Søk etter klienter" placeholder="Søk etter navn, IP, MAC, rom eller gruppe"></label>
-        <select id="ap" aria-label="Filtrer på aksesspunkt"></select>
-        <select id="policy" aria-label="Filtrer på pause eller styring"><option value="">Alle pausetyper</option><option value="individual">Individuell pause</option><option value="family">Family Wi-Fi-pause</option><option value="both">Begge pauser</option><option value="none">Ingen pause</option><option value="control">Kan styres</option></select>
-        <select id="sort" aria-label="Sortering">${sortOptions}</select>
+        <label>${icon('search')}<input id="query" type="search" autocomplete="off" aria-label="Search clients" placeholder="Search by name, IP, MAC, room or group"></label>
+        <select id="ap" aria-label="Filter by access point"></select>
+        <select id="policy" aria-label="Filter by pause or control status"><option value="">All pause states</option><option value="individual">Individual pause</option><option value="family">Family Wi-Fi pause</option><option value="both">Both pauses</option><option value="none">Not paused</option><option value="control">Controls available</option></select>
+        <select id="sort" aria-label="Sort order">${sortOptions}</select>
       </div>
       <div id="notice" role="status" hidden></div>
       <div id="result"></div>
       <footer></footer>
       </section>
-      <p class="legend">${icon('info',17)}<span>Samlet pause gjelder internett. Klienten kan fortsatt være tilkoblet. En strek betyr at status mangler.</span></p>
+      <p class="legend">${icon('info',17)}<span>Clients can stay connected to Wi-Fi while internet access is paused. A dash means the status is unavailable.</span></p>
       <dialog aria-labelledby="device-title"></dialog>
     </main>`;
     this.$('#sort').value=this.sort;
@@ -566,17 +566,17 @@ class FoyerCard extends HTMLElement {
     this.rows=models(this.h,this.reg,this.cfg);
     this.groups=familyModels(this.h,this.reg,this.cfg);
     if(this.active&&!(this.active.isGroup?this.groups:this.rows).some(r=>r.fingerprint===this.active.fingerprint)){
-      this.close();this.message='Status er endret. Åpne dialogen på nytt.';
+      this.close();this.message='Status changed. Reopen the dialog.';
     }
     for(const [id,p] of this.pending) {
       const r=(p.isGroup?this.groups:this.rows).find(r=>r.id===id);
       if(r&&r.sw===p.sw&&(p.isGroup?r.paused:r.individual)===p.want){
         this.pending.delete(id);
-        this.message=p.isGroup?(p.want?'Gruppepause aktivert for '+r.name+'.':'Gruppepausen er fjernet for '+r.name+'. Andre pauser gjelder fortsatt.'):
-          r.name+(p.want?' har fått individuell pause.':' har fått fjernet individuell pause.')+
-          (!p.want&&r.total?' En annen pause er fortsatt aktiv.':'');
+        this.message=p.isGroup?(p.want?'Paused group '+r.name+'.':'Group pause removed for '+r.name+'. Other pauses still apply.'):
+          r.name+(p.want?' is now individually paused.':' is no longer individually paused.')+
+          (!p.want&&r.total?' Another pause is still active.':'');
       } else if(Date.now()>=p.until){
-        this.pending.delete(id);this.message='Ingen bekreftelse fra Google for '+p.name+'. Kontroller status før du prøver igjen.';
+        this.pending.delete(id);this.message='No confirmation from Google for '+p.name+'. Check the status before retrying.';
       }
     }
     clearTimeout(this.wake);
@@ -592,7 +592,7 @@ class FoyerCard extends HTMLElement {
     const stats=filters.map(([sym,label,fn],i)=>`<button data-filter="${i}" aria-pressed="${this.filter===i}"><span class="symbol">${icon(sym,23)}</span><span><b>${rows.filter(fn).length}</b>${label}</span></button>`).join('');
     if(stats!==this.statsHTML||!this.$('.stats').children.length){this.$('.stats').innerHTML=stats;this.statsHTML=stats}
     const ap=this.$('#ap'), prior=ap.value;
-    const opts=['<option value="">Alle aksesspunkter</option>',...[...new Set(rows.map(r=>r.ap).filter(Boolean))].sort(collator.compare).map(v=>`<option value="${esc(v)}">${esc(v)}</option>`)].join('');
+    const opts=['<option value="">All access points</option>',...[...new Set(rows.map(r=>r.ap).filter(Boolean))].sort(collator.compare).map(v=>`<option value="${esc(v)}">${esc(v)}</option>`)].join('');
     if(opts!==this.opts||!ap.children.length){ap.innerHTML=opts;this.opts=opts;ap.value=prior;if(ap.selectedIndex<0)ap.selectedIndex=0}
     const words=this.$('#query').value.trim().toLowerCase().split(/\s+/);
     const p=this.$('#policy').value;
@@ -603,18 +603,18 @@ class FoyerCard extends HTMLElement {
     this.page=Math.min(this.page,Math.max(0,Math.ceil(count/size)-1));
     const start=this.page*size, end=Math.min(count,start+size);
     const notice=this.$('#notice');
-    notice.textContent=!this.h.connected?'Frakoblet Home Assistant. Viser siste kjente status.':
-      this.failed?'Kun lesing. Fikk ikke hentet entitetsregisteret. Last inn siden på nytt.':
-      this.loading?'Kontrollerer entiteter …':this.message||'';
+    notice.textContent=!this.h.connected?'Disconnected from Home Assistant. Showing the last known status.':
+      this.failed?'Read-only. Could not load the entity registry. Reload the page.':
+      this.loading?'Checking entities …':this.message||'';
     notice.hidden=!notice.textContent;
     const th=(key,label)=>`<th scope="col" aria-sort="${key!==this.sort?'none':this.reverse?'descending':'ascending'}"><button data-sort="${key}">${label||sorts[key]}${key===this.sort?(this.reverse?' ↓':' ↑'):''}</button></th>`;
     const body=count?`<table><thead><tr>${th('name')}${th('connection')}${th('ap')}${th('paused')}${th('individual')}${th('family')}<th></th></tr></thead>
       <tbody>${visible.slice(start,end).map(r=>row(r,this.pending.has(r.id))).join('')}</tbody></table>`:
-      `<div class="empty">${rows.length?'Ingen treff. <button data-clear="1">Nullstill filtre</button>':this.loading?'Henter klienter …':'Ingen Google Wifi-klienter funnet. Kontroller integrasjonen og aktiverte sporere.'}</div>`;
+      `<div class="empty">${rows.length?'No matches. <button data-clear="1">Reset filters</button>':this.loading?'Loading clients …':'No Google Wifi clients found. Check the integration and enabled trackers.'}</div>`;
     if(body!==this.bodyHTML||!this.$('#result').children.length){this.$('#result').innerHTML=body;this.bodyHTML=body}
-    this.$('footer').innerHTML=`<span>${count>size?(start+1)+'–'+end+' av '+count:count+' av '+rows.length} klienter</span>
-      <span class="flex">${count>size?`<button data-page="-1" ${start===0?'disabled':''}>Forrige</button><button data-page="1" ${end===count?'disabled':''}>Neste</button>`:''}
-      <button data-clear="1">Nullstill filtre</button></span>`;
+    this.$('footer').innerHTML=`<span>${count>size?(start+1)+'–'+end+' of '+count:count+' of '+rows.length} clients</span>
+      <span class="flex">${count>size?`<button data-page="-1" ${start===0?'disabled':''}>Previous</button><button data-page="1" ${end===count?'disabled':''}>Next</button>`:''}
+      <button data-clear="1">Reset filters</button></span>`;
   }
   close(){
     this.active=null;
@@ -625,20 +625,20 @@ class FoyerCard extends HTMLElement {
     if(this.preview||!r||this.pending.has(id))return;
     const dlg=this.$('dialog'), pause=r.action==='turn_on';
     this.active=r;
-    dlg.innerHTML=`<div class="flex"><h2 id="device-title">${esc(r.name)}</h2><button id="close" aria-label="Lukk">${icon('close')}</button></div>
-    <dl>${line('Tilkobling',connection(r))}${line('Aksesspunkt',[r.ap,r.room!==r.ap?r.room:'',r.band].filter(Boolean).join(' · '))}
-    ${line('IP-adresse',r.ip)}${line('MAC-adresse',r.mac)}${line('Sist sett',r.last)}
-    ${line('Samlet pause',yes(r.total))}${line('Individuell',yes(r.individual))}
-    ${line('Family Wi-Fi',yes(r.family))}${line('Grupper',r.groups.join(', ')||'—')}
-    ${r.expires!=='—'?line('Oppgitt utløp',r.expires):''}
-    ${line('Sporer',r.id)}${line('Klientbryter',r.sw)}${line('Kortversjon','4.1')}</dl>
+    dlg.innerHTML=`<div class="flex"><h2 id="device-title">${esc(r.name)}</h2><button id="close" aria-label="Close">${icon('close')}</button></div>
+    <dl>${line('Connection',connection(r))}${line('Access point',[r.ap,r.room!==r.ap?r.room:'',r.band].filter(Boolean).join(' · '))}
+    ${line('IP address',r.ip)}${line('MAC address',r.mac)}${line('Last seen',r.last)}
+    ${line('Overall pause',yes(r.total))}${line('Individual',yes(r.individual))}
+    ${line('Family Wi-Fi',yes(r.family))}${line('Groups',r.groups.join(', ')||'—')}
+    ${r.expires!=='—'?line('Reported expiry',r.expires):''}
+    ${line('Tracker',r.id)}${line('Client switch',r.sw)}${line('Card version','4.2')}</dl>
     ${r.reason?`<p class="note">${esc(r.reason)}</p>`:pause?
-      `<p class="note caution">Du er i ferd med å pause internett for <strong>${esc(r.name)}</strong>. Det er ingen automatisk tidsgrense i dette kortet. Pass på at du ikke mister tilgangen til Home Assistant.</p>
-      <label for="code">Skriv de fire siste tegnene i MAC-adressen uten kolon</label>
-      <input id="code" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="4 tegn" maxlength="4">`:
-      `<p class="note">Du fjerner bare den individuelle pausen. ${r.family===true?'Family Wi-Fi er fortsatt på pause.':'Eventuelle gruppepauser vil fortsatt gjelde.'}</p>`}
-    <div class="actions"><button id="cancel" autofocus>${r.action?'Avbryt':'Lukk'}</button>
-    ${r.action?`<button class="submit ${pause?'danger':''}" ${pause?'disabled':''}>${pause?'Sett internett på pause':'Fjern individuell pause'}</button>`:''}</div>`;
+      `<p class="note caution">You are about to pause internet access for <strong>${esc(r.name)}</strong>. This card sets no time limit. Make sure you can still reach Home Assistant.</p>
+      <label for="code">Enter the last four MAC characters without colons</label>
+      <input id="code" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="4 characters" maxlength="4">`:
+      `<p class="note">This removes the individual pause only. ${r.family===true?'Family Wi-Fi is still paused.':'Any group pauses still apply.'}</p>`}
+    <div class="actions"><button id="cancel" autofocus>${r.action?'Cancel':'Close'}</button>
+    ${r.action?`<button class="submit ${pause?'danger':''}" ${pause?'disabled':''}>${pause?'Pause internet':'Remove individual pause'}</button>`:''}</div>`;
     dlg.oncancel=()=>{this.active=null};
     this.$('#cancel').onclick=this.$('#close').onclick=()=>this.close();
     if(r.action){
@@ -655,17 +655,17 @@ class FoyerCard extends HTMLElement {
     const dlg=this.$('dialog'),pause=r.action==='turn_on';
     this.active=r;
     const members=r.members.map(v=>`<li><div>${esc(v.name)}<small>${esc(v.id)}</small></div><span class="sub">${connection(v)}</span></li>`).join('');
-    dlg.innerHTML=`<div class="flex"><h2 id="device-title">Family Wi-Fi · ${esc(r.name)}</h2><button id="close" aria-label="Lukk">${icon('close')}</button></div>
-      <dl>${r.network?line('Nettverk',r.network):''}${line('Gruppepause',yes(r.paused))}${line('Gruppebryter',r.sw)}${line('Kortversjon','4.1')}</dl>
-      <strong>Medlemmer · ${r.online} av ${r.count} tilkoblet</strong>
+    dlg.innerHTML=`<div class="flex"><h2 id="device-title">Family Wi-Fi · ${esc(r.name)}</h2><button id="close" aria-label="Close">${icon('close')}</button></div>
+      <dl>${r.network?line('Network',r.network):''}${line('Group pause',yes(r.paused))}${line('Group switch',r.sw)}${line('Card version','4.2')}</dl>
+      <strong>Members · ${r.online} of ${r.count} connected</strong>
       <ul class="members">${members}</ul>
       ${r.reason?`<p class="note">${esc(r.reason)}</p>`:pause?
-      `<p class="note caution">Du pauser internett for hele gruppen <strong>${esc(r.name)}</strong>. Dette gjelder også frakoblede enheter når de kobler seg til igjen. Kontroller at du fortsatt vil ha tilgang til Home Assistant.</p>
-      <label for="group-code">Skriv <strong>${esc(r.name)}</strong> for å bekrefte</label>
-      <input id="group-code" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Gruppenavn">`:
-      `<p class="note">Du fjerner gruppepausen for <strong>${esc(r.name)}</strong>. Individuelle pauser og pauser i andre grupper gjelder fortsatt. Tidsplanene endres ikke.</p>`}
-      <div class="actions"><button id="cancel" autofocus>${r.action?'Avbryt':'Lukk'}</button>
-      ${r.action?`<button class="submit ${pause?'danger':''}" ${pause?'disabled':''}>${pause?'Sett gruppen på pause':'Fjern gruppepause'}</button>`:''}</div>`;
+      `<p class="note caution">You are pausing internet access for the entire group <strong>${esc(r.name)}</strong>. Offline devices will also be paused when they reconnect. Make sure you can still reach Home Assistant.</p>
+      <label for="group-code">Type <strong>${esc(r.name)}</strong> to confirm</label>
+      <input id="group-code" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Group name">`:
+      `<p class="note">You are removing the group pause for <strong>${esc(r.name)}</strong>. Individual pauses and other group pauses still apply. Schedules stay unchanged.</p>`}
+      <div class="actions"><button id="cancel" autofocus>${r.action?'Cancel':'Close'}</button>
+      ${r.action?`<button class="submit ${pause?'danger':''}" ${pause?'disabled':''}>${pause?'Pause group':'Resume group'}</button>`:''}</div>`;
     dlg.oncancel=()=>{this.active=null};
     this.$('#cancel').onclick=this.$('#close').onclick=()=>this.close();
     if(r.action){
@@ -682,22 +682,22 @@ class FoyerCard extends HTMLElement {
     this.close();
     const token={isGroup:!!r.isGroup,want:r.action==='turn_on',sw:r.sw,until:Date.now()+90000,name:r.name};
     this.pending.set(r.id,token);
-    this.message='Kontrollerer '+r.name+' …';this.refresh();
+    this.message='Checking '+r.name+' …';this.refresh();
     const n=this.seq;
     let sent=false;
     try {
-      // En ny kontroll etter bekreftelsen. Ingen gjenbruk av et gammelt mål.
+      // Recheck the target after confirmation in case the registry changed.
       const reg=await registry(this.h,idsFor(this.h));
       if(this.preview||!reg[r.id]||!reg[r.sw]||n!==this.seq||!this.isConnected||!this.h.connected||
         this.pending.get(r.id)!==token||Date.now()>token.until-75000||
         !(r.isGroup?familyModels:models)(this.h,reg,this.cfg).some(x=>x.fingerprint===r.fingerprint&&x.action===r.action)) throw Error();
       sent=true;
-      this.message='Venter på at Google skal bekrefte endringen for '+r.name+' …';this.render();
+      this.message='Waiting for Google to confirm the change for '+r.name+' …';this.render();
       await this.h.callService('switch',r.action,{}, {entity_id:r.sw});
     } catch {
       if(this.pending.get(r.id)===token){
         this.pending.delete(r.id);
-        this.message=sent?'Fikk ikke bekreftet kommandoen. Kontroller status i Google Home.':'Kontrollen av enheten eller gruppen mislyktes. Ingen kommando sendt. Last inn siden på nytt.';
+        this.message=sent?'Command not confirmed. Check the status in Google Home.':'Could not verify the device or group. No command sent. Reload the page.';
       }
     }
     this.refresh();
@@ -796,6 +796,6 @@ if(!customElements.get(CARD_TYPE))customElements.define(CARD_TYPE,FoyerCard);
 window.customCards=window.customCards||[];
 if(!window.customCards.some(x=>x.type===CARD_TYPE))window.customCards.push({
   type:CARD_TYPE,name:'Google Wifi Foyer',preview:false,
-  description:'Søk etter nettverksklienter og styr internettpauser for klienter og Family Wi-Fi-grupper.',
+  description:'Search clients and manage internet access for individual devices and Family Wi-Fi groups.',
   documentationURL:'https://github.com/bkflatekvaal/ha-google-wifi-foyer/blob/main/docs/dashboard-card.md'
 });

@@ -1,8 +1,8 @@
 # Google Wifi Foyer dashboard card
 
 The card lists clients, access points and Family Wi-Fi groups. Search by name,
-IP, MAC, room or group. Select a counter to filter the list. Open **Detaljer**
-for client details. The interface is in Norwegian.
+IP, MAC, room or group. Select a counter to filter the list. Open **Details**
+for client details.
 
 ![Google Wifi Foyer card showing four of ten fictional clients and one Family Wi-Fi group](images/dashboard-card.png)
 
@@ -12,7 +12,7 @@ This example uses fictional devices and shows optional controls enabled.
 
 1. Set up [Google Wifi Foyer](../README.md#connect-your-network) and reload your browser.
 2. Edit a dashboard and choose **Add card → Google Wifi Foyer**.
-3. Select a network under **Nettverk**, or leave **Alle nettverk** selected.
+3. Select a network under **Network**, or leave **All networks** selected.
    Choose a title, sort order and page size, then save.
 
 The integration registers the card automatically. No extra Marketplace download
@@ -29,18 +29,18 @@ type: custom:google-wifi-foyer-card
 
 1. For individual clients, [enable their Internet paused switches](../README.md#individual-internet-controls).
    Reload the page after enabling them.
-2. In the card editor, select **Tillat styring**. Enable **Styr Family Wi-Fi-grupper**
+2. In the card editor, select **Enable controls**. Enable **Control Family Wi-Fi groups**
    separately if you want to control whole groups.
-3. Under **Beskyttede klienter**, select devices you rely on to reach Home Assistant.
+3. Under **Protected clients**, select devices you rely on to reach Home Assistant.
    This blocks actions on those clients and their groups in this card only.
    Home Assistant permissions and other dashboards are unchanged.
 
-To pause a connected client, choose **Styr** and enter the final four MAC
+To pause a connected client, choose **Manage** and enter the final four MAC
 characters without colons. To pause a group, enter its name. Group pauses also
 affect offline members when they reconnect. Pauses have no automatic end time
 in this card. Removing one pause leaves other policies in effect.
 
-**Samlet pause** shows the combined status. A client may still be connected to
+**Overall pause** shows the combined status. A client may still be connected to
 Wi-Fi while internet access is paused. If the card cannot match a tracker to
 one available switch on the same device and network, it only shows details.
 Check the MAC address and switch availability. If a confirmation times out,

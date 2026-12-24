@@ -7,6 +7,31 @@ devices or Family Wi-Fi groups, and manage the guest network.
 The integration checks for changes every 30 seconds. It uses an unofficial
 Google API, so changes at Google can interrupt service.
 
+## Official dashboard card
+
+The **Google Wifi Foyer** card comes with the integration. No separate card
+installation or manual resource setup is required.
+
+![Google Wifi Foyer dashboard showing client counts, Family Wi-Fi and pause controls](docs/images/dashboard-card.png)
+
+*Example with fictional clients and optional controls enabled.*
+
+After [connecting your network](#connect-your-network), reload the browser,
+edit a dashboard and choose **Add card → Google Wifi Foyer**. The card and
+visual editor are in English. To add it manually, paste this YAML.
+
+```yaml
+type: custom:google-wifi-foyer-card
+```
+
+- **Find a device** by name, IP, MAC, room or group. Select a counter to filter by status.
+- **Choose a network** in the editor or view all configured networks together.
+- **Control internet access** from the card. It starts in read-only mode.
+  [Enable client switches](#individual-internet-controls) and turn on **Enable controls**
+  in the editor. Group controls are a separate option.
+
+[Set up protected clients, confirmations and display options](docs/dashboard-card.md).
+
 ## Installation
 
 1. Open **Settings → Marketplace** in Home Assistant and search for **Google Wifi Foyer**.
@@ -35,16 +60,7 @@ and restart Home Assistant.
 in the integration's config entry and discards the setup cookie value.
 Protect your backups and `.storage` folder.
 
-## Dashboard card
-
-The integration includes a **Google Wifi Foyer** card with search, filters
-and optional internet pause controls. No additional cards are required.
-Reload your browser, edit your dashboard and select **Add card → Google Wifi Foyer**.
-The card starts in read-only mode. Its interface is in Norwegian.
-
-[View the card and set up controls](docs/dashboard-card.md).
-
-## Dashboard examples
+## Alternative dashboard examples
 
 | Example YAML | Devices shown | Required custom cards |
 | --- | --- | --- |

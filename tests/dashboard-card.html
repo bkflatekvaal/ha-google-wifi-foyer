@@ -50,6 +50,7 @@ async function run() {
   document.body.append(card, editor);
   card.hass = hass;
   await configure({});
+  check(card.$('.hint').textContent.includes('Read-only'), 'English card status');
   check(!card.rows[0].action && !card.groups[0].action, 'Read-only default');
   check(!card.$('img') && card.$('tbody').textContent.includes('Atlas <img>'), 'Escape names');
   input('#query', 'missing');
@@ -57,6 +58,7 @@ async function run() {
   input('#query', '192.0.2.11');
   check(card.$('tbody'), 'Search by IP');
   editor.setConfig({type:'custom:'+tag});
+  check(editor.shadowRoot.textContent.includes('Protected clients'), 'English editor');
   editor.hass = hass;
   await tick();
   let config;
@@ -66,6 +68,7 @@ async function run() {
   await configure({controls:true});
   check(card.rows[0].action === 'turn_on' && !card.groups[0].action, 'Client only');
   card.open(tracker);
+  check(card.$('.submit').textContent === 'Pause internet', 'English client confirmation');
   input('#code', '0000');
   check(card.$('.submit').disabled, 'Wrong MAC');
   input('#code', '4001');
@@ -89,6 +92,7 @@ async function run() {
   check(JSON.stringify(calls) === JSON.stringify([['switch','turn_on',{}, {entity_id:client}]]),
     'Target the individual switch only');
   card.openFamily(family);
+  check(card.$('.submit').textContent === 'Pause group', 'English group confirmation');
   input('#group-code', 'Wrong');
   check(card.$('.submit').disabled, 'Wrong group name');
   input('#group-code', 'Kids');
