@@ -35,6 +35,15 @@ and restart Home Assistant.
 in the integration's config entry and discards the setup cookie value.
 Protect your backups and `.storage` folder.
 
+## Dashboard card
+
+The integration includes a **Google Wifi Foyer** card with search, filters
+and optional internet pause controls. No additional cards are required.
+Reload your browser, edit your dashboard and select **Add card → Google Wifi Foyer**.
+The card starts in read-only mode. Its interface is in Norwegian.
+
+[View the card and set up controls](docs/dashboard-card.md).
+
 ## Dashboard examples
 
 | Example YAML | Devices shown | Required custom cards |

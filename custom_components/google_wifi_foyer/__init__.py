@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import GoogleWifiFoyerApi
 from .const import (
@@ -19,6 +25,41 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import GoogleWifiFoyerCoordinator, access_point_display_name
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+_CARD_FILE = Path(__file__).parent / "frontend" / "google-wifi-foyer-card.js"
+_CARD_PATH = f"/{DOMAIN}/frontend/{_CARD_FILE.name}"
+_CARD_URL = f"{_CARD_PATH}?v=4.1"
+_CARD_ENTRIES = f"{DOMAIN}_card_entries"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Expose only the public dashboard module, once per HA instance."""
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(_CARD_PATH, str(_CARD_FILE), cache_headers=False)]
+    )
+    hass.data[_CARD_ENTRIES] = set()
+    return True
+
+
+@callback
+def _register_card(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Share one module URL across all loaded Google Wifi networks."""
+    loaded: set[str] = hass.data[_CARD_ENTRIES]
+    if entry.entry_id in loaded:
+        return
+    if not loaded:
+        add_extra_js_url(hass, _CARD_URL)
+    loaded.add(entry.entry_id)
+
+    @callback
+    def _remove_card() -> None:
+        if entry.entry_id in loaded:
+            loaded.remove(entry.entry_id)
+            if not loaded:
+                remove_extra_js_url(hass, _CARD_URL)
+
+    entry.async_on_unload(_remove_card)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -74,6 +115,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _register_card(hass, entry)
     return True
 
 

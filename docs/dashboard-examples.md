@@ -1,5 +1,8 @@
 # Device overviews
 
+For search and optional pause controls, try the [bundled Google Wifi Foyer card](dashboard-card.md).
+The examples below are alternatives you can configure separately.
+
 | Choose a card | What it shows | Required custom cards |
 | --- | --- | --- |
 | [Compact list](examples/device-overview.yaml) | All device trackers, sorted by name, with MAC addresses when available | [Auto Entities](https://github.com/thomasloven/lovelace-auto-entities) and [Multiple Entity Row](https://github.com/benct/lovelace-multiple-entity-row) |

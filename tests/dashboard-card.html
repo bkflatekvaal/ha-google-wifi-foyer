@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Foyer dashboard regression tests</title>
+<style>body {margin:0; font-family:sans-serif} pre {white-space:pre-wrap}</style>
+<pre id="report">Running</pre>
+<script src="../custom_components/google_wifi_foyer/frontend/google-wifi-foyer-card.js"></script>
+<script>
+/* Open this file in a browser. All data and service calls are local fixtures. */
+async function run() {
+  const check = (condition, message) => { if (!condition) throw Error(message); };
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const tag = 'google-wifi-foyer-card';
+  const Card = customElements.get(tag);
+  check(window.customCards.some(x => x.type === tag), 'Missing picker entry');
+  const card = document.createElement(tag);
+  const editor = Card.getConfigElement();
+  const tracker = 'device_tracker.atlas';
+  const client = 'switch.atlas_pause';
+  const family = 'sensor.kids';
+  const group = 'switch.kids_pause';
+  const mac = '02:10:20:30:40:01';
+  const entries = {}, states = {}, calls = [];
+  function add(id, uid, device, state, attributes, original_name) {
+    entries[id] = {entity_id:id, id, unique_id:uid, device_id:device,
+      config_entry_id:'network', platform:'google_wifi_foyer', original_name};
+    states[id] = {entity_id:id, state, attributes};
+  }
+  add(tracker, mac, 'pc', 'home', {mac, google_wifi_name:'Atlas <img>',
+    ip:'192.0.2.11', family_groups:['Kids'], internet_paused:false});
+  add(client, 'net_station_one_paused', 'pc', 'off', {});
+  add(family, 'net_family_kids_connected_clients', 'router', '1', {
+    family_group_id:'kids', member_count:1,
+    members:[{entity_id:null, name:'Atlas', connected:true}]
+  }, 'Kids connected clients');
+  add(group, 'net_family_kids_paused', 'router', 'off',
+    {family_group_id:'kids'}, 'Kids internet paused');
+  add('switch.guest', 'net_guest_network', 'router', 'on', {ssid:'Guest'});
+  const hass = {connected:true, entities:entries, states,
+    callWS:async msg => {
+      check(msg.type === 'config/entity_registry/get_entries', 'Unexpected request');
+      return Object.fromEntries(msg.entity_ids.map(id => [id, {...entries[id]}]));
+    },
+    callService:async (...args) => calls.push(args)};
+  const configure = async cfg => { card.setConfig(cfg); await tick(); };
+  const input = (selector, value) => {
+    const el = card.$(selector);
+    el.value = value;
+    el.dispatchEvent(new Event('input'));
+  };
+  document.body.append(card, editor);
+  card.hass = hass;
+  await configure({});
+  check(!card.rows[0].action && !card.groups[0].action, 'Read-only default');
+  check(!card.$('img') && card.$('tbody').textContent.includes('Atlas <img>'), 'Escape names');
+  input('#query', 'missing');
+  check(!card.$('tbody'), 'Search excludes nonmatches');
+  input('#query', '192.0.2.11');
+  check(card.$('tbody'), 'Search by IP');
+  editor.setConfig({type:'custom:'+tag});
+  editor.hass = hass;
+  await tick();
+  let config;
+  editor.addEventListener('config-changed', e => { config = e.detail.config; });
+  editor.$('#controls').click();
+  check(config.controls && !config.family_controls, 'Editor must opt in separately');
+  await configure({controls:true});
+  check(card.rows[0].action === 'turn_on' && !card.groups[0].action, 'Client only');
+  card.open(tracker);
+  input('#code', '0000');
+  check(card.$('.submit').disabled, 'Wrong MAC');
+  input('#code', '4001');
+  entries[client].device_id = 'other';
+  card.$('.submit').click();
+  await tick();
+  check(!calls.length && !card.pending.size, 'Reject changed registry target');
+  entries[client].device_id = 'pc';
+  const both = {controls:true, family_controls:true};
+  await configure({...both, protected_trackers:[tracker]});
+  check(!card.rows[0].action && !card.groups[0].action, 'Protected member without registry ID');
+  await configure(both);
+  card.preview = true;
+  card.open(tracker);
+  check(!card.$('dialog').open, 'Preview cannot control devices');
+  card.preview = false;
+  card.open(tracker);
+  input('#code', '4001');
+  card.$('.submit').click();
+  await tick();
+  check(JSON.stringify(calls) === JSON.stringify([['switch','turn_on',{}, {entity_id:client}]]),
+    'Target the individual switch only');
+  card.openFamily(family);
+  input('#group-code', 'Wrong');
+  check(card.$('.submit').disabled, 'Wrong group name');
+  input('#group-code', 'Kids');
+  card.$('.submit').click();
+  await tick();
+  check(calls.length === 2 && calls[1][3].entity_id === group, 'Target group switch');
+  card.hass = {...hass, connected:false};
+  check(!card.rows[0].action, 'Disconnected card');
+  card.hass = {...hass, callWS:async () => {throw Error('offline')}};
+  await tick();
+  check(card.failed && !card.rows[0].action, 'Registry failure is read-only');
+  editor.remove();
+  card.remove();
+  return 'PASS';
+}
+run().catch(e => 'FAIL ' + e.stack).then(result => document.querySelector('#report').textContent = result);
+</script>

@@ -5,6 +5,7 @@
     "@bkflatekvaal"
   ],
   "config_flow": true,
+  "dependencies": ["frontend", "http"],
   "documentation": "https://github.com/bkflatekvaal/ha-google-wifi-foyer",
   "issue_tracker": "https://github.com/bkflatekvaal/ha-google-wifi-foyer/issues",
   "integration_type": "hub",
@@ -13,5 +14,5 @@
     "gpsoauth==2.0.0",
     "grpcio>=1.78.0,<2.0.0"
   ],
-  "version": "0.6.0"
+  "version": "0.7.0"
 }
