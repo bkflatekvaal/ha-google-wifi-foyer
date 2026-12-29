@@ -1,4 +1,4 @@
-// Google Wifi Foyer 0.7.2 • card v4.2.1 • Lovelace • No external dependencies
+// Google Wifi Foyer 0.7.3 • card v4.2.2 • Lovelace • No external dependencies
 // Entity ID sources: custom_components/google_wifi_foyer/{device_tracker,switch,sensor}.py
 const platform = 'google_wifi_foyer';
 const text = x => typeof x === 'string' ? x.trim() : '';
@@ -16,6 +16,13 @@ const validMac = mac => /^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(mac) &&
   !/^00:00:00:00:00:00$/.test(mac) && !(parseInt(mac.slice(0,2),16) & 1);
 const idsFor = h => Object.keys(h.entities || {}).filter(id =>
   h.entities[id]?.platform === platform && /^(device_tracker|sensor|switch)\./.test(id)).sort();
+
+// An entity can move to another device without changing its ID or state.
+// Ignore cosmetic changes and use only metadata available in the frontend snapshot.
+const registrySignature = (h, ids) => JSON.stringify([h.connected, ids.map(id => {
+  const e = h.entities[id];
+  return [id, e.device_id, e.config_entry_id, e.id, e.unique_id, e.disabled_by, e.original_name];
+})]);
 
 async function registry(h, ids) {
   const result = {};
@@ -406,7 +413,7 @@ class FoyerEditor extends HTMLElement {
   disconnectedCallback(){this._seq++;this._signature=null}
   async _load(force=false){
     const h=this._h;if(!h)return;
-    const ids=idsFor(h),sig=JSON.stringify([ids,h.connected]);
+    const ids=idsFor(h),sig=registrySignature(h,ids);
     if(!force&&sig===this._signature)return;
     const n=++this._seq;
     this._ids=ids;this._signature=sig;this._loading=true;this._failed=false;this._registry={};
@@ -548,7 +555,7 @@ class FoyerCard extends HTMLElement {
     if(!this.cfg) return;
     if (this.signature===null || h.entities!==prev?.entities || h.connected!==prev?.connected) {
       this.ids=idsFor(h);
-      const sig=JSON.stringify([this.ids,h.connected]);
+      const sig=registrySignature(h,this.ids);
       if(sig!==this.signature){
         this.signature=sig; this.close(); this.reg={};this.failed=false;
         const n=++this.seq;
@@ -631,7 +638,7 @@ class FoyerCard extends HTMLElement {
     ${line('Overall pause',yes(r.total))}${line('Individual',yes(r.individual))}
     ${line('Family Wi-Fi',yes(r.family))}${line('Groups',r.groups.join(', ')||'—')}
     ${r.expires!=='—'?line('Reported expiry',r.expires):''}
-    ${line('Tracker',r.id)}${line('Client switch',r.sw)}${line('Card version','4.2.1')}</dl>
+    ${line('Tracker',r.id)}${line('Client switch',r.sw)}${line('Card version','4.2.2')}</dl>
     ${r.reason?`<p class="note">${esc(r.reason)}</p>`:pause?
       `<p class="note caution">You are about to pause internet access for <strong>${esc(r.name)}</strong>. This card sets no time limit. Make sure you can still reach Home Assistant.</p>
       <label for="code">Enter the last four MAC characters without colons</label>
@@ -656,7 +663,7 @@ class FoyerCard extends HTMLElement {
     this.active=r;
     const members=r.members.map(v=>`<li><div>${esc(v.name)}<small>${esc(v.id)}</small></div><span class="sub">${connection(v)}</span></li>`).join('');
     dlg.innerHTML=`<div class="flex"><h2 id="device-title">Family Wi-Fi · ${esc(r.name)}</h2><button id="close" aria-label="Close">${icon('close')}</button></div>
-      <dl>${r.network?line('Network',r.network):''}${line('Group pause',yes(r.paused))}${line('Group switch',r.sw)}${line('Card version','4.2.1')}</dl>
+      <dl>${r.network?line('Network',r.network):''}${line('Group pause',yes(r.paused))}${line('Group switch',r.sw)}${line('Card version','4.2.2')}</dl>
       <strong>Members · ${r.online} of ${r.count} connected</strong>
       <ul class="members">${members}</ul>
       ${r.reason?`<p class="note">${esc(r.reason)}</p>`:pause?

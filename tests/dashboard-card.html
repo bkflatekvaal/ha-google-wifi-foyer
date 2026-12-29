@@ -44,8 +44,10 @@ async function run() {
   add(group, 'net_family_kids_paused', 'router', 'off',
     {family_group_id:'kids'}, 'Kids internet paused');
   add('switch.guest', 'net_guest_network', 'router', 'on', {ssid:'Guest'});
-  const hass = {connected:true, entities:entries, states,
+  let lookups = 0;
+  const hass = {connected:true, entities:{...entries}, states,
     callWS:async msg => {
+      lookups++;
       check(msg.type === 'config/entity_registry/get_entries', 'Unexpected request');
       return Object.fromEntries(msg.entity_ids.map(id => [id, {...entries[id]}]));
     },
@@ -87,6 +89,32 @@ async function run() {
   check(config.controls && !config.family_controls, 'Editor must opt in separately');
   await configure({controls:true});
   check(card.rows[0].action === 'turn_on' && !card.groups[0].action, 'Client only');
+  const button = () => card.$('tbody .detail').textContent.trim();
+  const before = lookups;
+  check(button() === 'Manage', 'Verified switch offers controls');
+  card.hass = {...hass, states:{...states, [tracker]:{...states[tracker]}}};
+  card.hass = {...hass, entities:{...entries, 'switch.light':{platform:'other'}}};
+  card.hass = {...hass, entities:{...entries, [client]:{...entries[client], icon:'mdi:wifi'}}};
+  card.hass = hass;
+  await tick();
+  check(lookups === before, 'State, unrelated and cosmetic updates reuse the registry');
+
+  // Only the switch device changes. All entity IDs and state objects stay the same.
+  card.open(tracker);
+  check(card.$('dialog').open, 'The client confirmation starts open');
+  const original = entries[client];
+  entries[client] = {...original, device_id:'other'};
+  card.hass = {...hass, entities:{...entries}};
+  check(!card.$('dialog').open && !card.rows[0].action, 'Block stale controls during lookup');
+  await tick();
+  check(button() === 'Details' && !card.rows[0].action, 'Moved switch must lose Manage');
+  check(!card.$('dialog').open && !calls.length, 'Close stale confirmation without sending');
+  check(lookups === before + 1, 'One registry lookup for a changed device');
+  entries[client] = original;
+  card.hass = hass;
+  await tick();
+  check(button() === 'Manage' && lookups === before + 2, 'Restore verified controls');
+
   card.open(tracker);
   checkIcons(card, 'dialog', ['close']);
   check(card.$('.submit').textContent === 'Pause internet', 'English client confirmation');
@@ -96,6 +124,7 @@ async function run() {
   entries[client].device_id = 'other';
   card.$('.submit').click();
   await tick();
+  check(lookups === before + 3, 'Confirmation always rechecks the registry');
   check(!calls.length && !card.pending.size, 'Reject changed registry target');
   entries[client].device_id = 'pc';
   const both = {controls:true, family_controls:true};
